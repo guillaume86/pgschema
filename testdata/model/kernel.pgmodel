@@ -745,6 +745,41 @@
             ],
             "volatility": "IMMUTABLE",
             "parallel": "SAFE"
+          },
+          "merp_narrow_numeric(numeric, integer, integer, text)": {
+            "schema": "merp",
+            "name": "merp_narrow_numeric",
+            "definition": "\nbegin\n    if abs(round(v, decimals)) >= 10::numeric ^ (digits - decimals) then\n        raise exception 'numeric field overflow' using errcode = '22003', column = member;\n    end if;\n    return round(v, decimals);\nend;\n",
+            "return_type": "numeric",
+            "language": "plpgsql",
+            "parameters": [
+              {
+                "name": "v",
+                "data_type": "numeric",
+                "mode": "IN",
+                "position": 1
+              },
+              {
+                "name": "digits",
+                "data_type": "integer",
+                "mode": "IN",
+                "position": 2
+              },
+              {
+                "name": "decimals",
+                "data_type": "integer",
+                "mode": "IN",
+                "position": 3
+              },
+              {
+                "name": "member",
+                "data_type": "text",
+                "mode": "IN",
+                "position": 4
+              }
+            ],
+            "volatility": "IMMUTABLE",
+            "parallel": "SAFE"
           }
         },
         "procedures": {},
