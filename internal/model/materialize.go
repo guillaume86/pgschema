@@ -66,7 +66,7 @@ func Materialize(ctx context.Context, db *sql.DB, desired *ir.IR, schema string,
 	for _, d := range diff.GenerateMigrationForTarget(ir.NewIR(), desired, schema, targetMajorVersion) {
 		for _, stmt := range d.Statements {
 			if _, err := db.ExecContext(ctx, stmt.SQL); err != nil {
-				return nil, "", fmt.Errorf("materialize the desired state in pg_temp: %s: %w", head(stmt.SQL), err)
+				return nil, "", objectFailed(d, schema, stmt.SQL, err)
 			}
 		}
 	}

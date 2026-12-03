@@ -46,11 +46,15 @@ func TestMaterializeFailureNamesTheObject(t *testing.T) {
 	}
 	inspected.Schemas["merp"].Views = map[string]*ir.View{"sale_total": {Schema: "merp", Name: "sale_total", Definition: saleTotal}}
 	stale := filepath.Join(dir, "stale.pgmodel")
-	writeDocument(t, stale, inspected)
+	writeDocument(t, stale, inspected, nil)
+	// The consumer's case: the column renamed by the refactor block, which
+	// runs in the plan's session before the materialization.
+	renamed := filepath.Join(dir, "renamed.pgmodel")
+	writeDocument(t, renamed, inspected, []map[string]string{{"op": "rename", "kind": "column", "from": "merp.tests_reporting_sale.amount", "to": "merp.tests_reporting_sale.net"}})
 
-	t.Run("a view reading a column its table does not hold is named in the JSON output", func(t *testing.T) {
-		out := filepath.Join(dir, "stale.json")
-		err := execute(planCmd.PlanCmd, append(connArgs, "--file", stale, "--in-transaction", "--output-json", out)...)
+	failsNamingTheView := func(t *testing.T, document, out string) {
+		t.Helper()
+		err := execute(planCmd.PlanCmd, append(connArgs, "--file", document, "--in-transaction", "--output-json", out)...)
 		if err == nil {
 			t.Fatal("the plan fails")
 		}
@@ -72,6 +76,18 @@ func TestMaterializeFailureNamesTheObject(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("the failure's fields:\n got %v\nwant %v", got, want)
 		}
+	}
+
+	t.Run("a view reading a column its table does not hold is named in the JSON output", func(t *testing.T) {
+		failsNamingTheView(t, stale, filepath.Join(dir, "stale.json"))
+	})
+
+	t.Run("a rename under the view's stale SELECT is named in the JSON output", func(t *testing.T) {
+		failsNamingTheView(t, renamed, filepath.Join(dir, "renamed.json"))
+		var amount bool
+		if err := conn.QueryRow(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'merp' AND table_name = 'tests_reporting_sale' AND column_name = 'amount')`).Scan(&amount); err != nil || !amount {
+			t.Errorf("the rename is rolled back, the target as committed: amount present %v, %v", amount, err)
+		}
 	})
 
 	t.Run("a failure other than materializing an object writes no JSON", func(t *testing.T) {
@@ -86,9 +102,13 @@ func TestMaterializeFailureNamesTheObject(t *testing.T) {
 	})
 }
 
-func writeDocument(t *testing.T, path string, state *ir.IR) {
+func writeDocument(t *testing.T, path string, state *ir.IR, refactor []map[string]string) {
 	t.Helper()
-	data, err := json.MarshalIndent(map[string]any{"specVersion": model.SpecVersion, "model": state}, "", "  ")
+	document := map[string]any{"specVersion": model.SpecVersion, "model": state}
+	if refactor != nil {
+		document["refactor"] = refactor
+	}
+	data, err := json.MarshalIndent(document, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
