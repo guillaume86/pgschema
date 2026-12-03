@@ -160,6 +160,7 @@ func runPlan(cmd *cobra.Command, args []string) error {
 	// Generate plan
 	migrationPlan, err := GeneratePlan(config, provider)
 	if err != nil {
+		writeFailure(err) // merp fork: an object of the desired state that failed, to --output-json
 		return err
 	}
 
